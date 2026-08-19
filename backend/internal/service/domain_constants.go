@@ -543,6 +543,10 @@ const (
 	// SettingKeyImageInputFallbackSettings stores JSON config for automatic
 	// handling of upstream "unknown variant `image_url`" (image input unsupported) errors.
 	SettingKeyImageInputFallbackSettings = "image_input_fallback_settings"
+	// SettingKeyRemoteCompactionEmulationSettings stores JSON config for the
+	// gateway-implemented Codex remote context compaction loop (for OpenAI-compatible
+	// upstream models that have no native /responses/compact endpoint).
+	SettingKeyRemoteCompactionEmulationSettings = "remote_compaction_emulation_settings"
 
 	// =========================
 	// Request Rectifier (请求整流器)

@@ -538,6 +538,36 @@ func DefaultImageInputFallbackSettings() *ImageInputFallbackSettings {
 	}
 }
 
+// RemoteCompactionEmulationMode 网关实现的远程上下文压缩模拟模式
+const (
+	// RemoteCompactionEmulationModeOff 关闭（默认）：仍按账号原生 compact 能力路由。
+	RemoteCompactionEmulationModeOff = "off"
+	// RemoteCompactionEmulationModeGeneric 对命中 Models 名单的模型，由网关自行实现
+	// Codex 远程上下文压缩（compact 请求改写为普通摘要轮次，上游返回摘要后再封装成 compaction 项）。
+	RemoteCompactionEmulationModeGeneric = "generic"
+)
+
+// RemoteCompactionEmulationSettings 网关实现的远程上下文压缩（compaction）模拟配置。
+//
+// 适用于上游模型不支持原生 /responses/compact 端点的场景：网关把 Codex 的 compact
+// 请求改写为普通摘要轮次发给上游，上游返回摘要后再封装成 Codex compaction 项返回，
+// 后续 turn 由网关解码还原上下文，闭环自洽。判定以模型为粒度，不绑定账号。
+type RemoteCompactionEmulationSettings struct {
+	// Mode 模拟模式: off | generic（空值=未配置，回退到环境变量配置）
+	Mode string `json:"mode"`
+	// Models 命中名单（逗号分隔，支持子串 / 含 * 的通配符匹配）。为空时若开启 generic
+	// 则对所有 model 生效。
+	Models string `json:"models"`
+}
+
+// DefaultRemoteCompactionEmulationSettings 返回默认的远程压缩模拟配置（未配置）。
+func DefaultRemoteCompactionEmulationSettings() *RemoteCompactionEmulationSettings {
+	return &RemoteCompactionEmulationSettings{
+		Mode:   "",
+		Models: "",
+	}
+}
+
 // RectifierSettings 请求整流器配置
 type RectifierSettings struct {
 	Enabled                  bool     `json:"enabled"`                    // 总开关

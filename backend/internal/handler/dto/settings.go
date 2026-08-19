@@ -476,6 +476,12 @@ type ImageInputFallbackSettings struct {
 	VisionTimeoutSeconds   int    `json:"vision_timeout_seconds"`
 }
 
+// RemoteCompactionEmulationSettings 网关实现的远程上下文压缩（compaction）模拟配置 DTO。
+type RemoteCompactionEmulationSettings struct {
+	Mode   string `json:"mode"`
+	Models string `json:"models"`
+}
+
 // RectifierSettings 请求整流器配置 DTO
 type RectifierSettings struct {
 	Enabled                  bool     `json:"enabled"`

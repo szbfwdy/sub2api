@@ -508,6 +508,54 @@ func (h *SettingHandler) UpdateImageInputFallbackSettings(c *gin.Context) {
 	})
 }
 
+// GetRemoteCompactionEmulationSettings 获取网关实现的远程上下文压缩模拟配置
+// GET /api/v1/admin/settings/remote-compaction-emulation
+// 返回实际生效配置：数据库优先，未配置时回退环境变量（gateway.remote_compaction_emulation*）。
+func (h *SettingHandler) GetRemoteCompactionEmulationSettings(c *gin.Context) {
+	settings, err := h.settingService.GetRemoteCompactionEmulationEffectiveSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dto.RemoteCompactionEmulationSettings{
+		Mode:   settings.Mode,
+		Models: settings.Models,
+	})
+}
+
+// UpdateRemoteCompactionEmulationSettingsRequest 更新远程上下文压缩模拟配置请求
+type UpdateRemoteCompactionEmulationSettingsRequest struct {
+	Mode   string `json:"mode"`
+	Models string `json:"models"`
+}
+
+// UpdateRemoteCompactionEmulationSettings 更新网关实现的远程上下文压缩模拟配置
+// PUT /api/v1/admin/settings/remote-compaction-emulation
+func (h *SettingHandler) UpdateRemoteCompactionEmulationSettings(c *gin.Context) {
+	var req UpdateRemoteCompactionEmulationSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	settings := &service.RemoteCompactionEmulationSettings{
+		Mode:   req.Mode,
+		Models: strings.TrimSpace(req.Models),
+	}
+	if err := h.settingService.SetRemoteCompactionEmulationSettings(c.Request.Context(), settings); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	updated, err := h.settingService.GetRemoteCompactionEmulationSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dto.RemoteCompactionEmulationSettings{
+		Mode:   updated.Mode,
+		Models: updated.Models,
+	})
+}
+
 // GetWebSearchEmulationConfig 获取 Web Search 模拟配置
 // GET /api/v1/admin/settings/web-search-emulation
 func (h *SettingHandler) GetWebSearchEmulationConfig(c *gin.Context) {

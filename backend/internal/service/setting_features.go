@@ -1264,3 +1264,86 @@ func mergePlatformQuotaDefaults(dst, src *DefaultPlatformQuotaSetting) {
 		dst.MonthlyLimitUSD = src.MonthlyLimitUSD
 	}
 }
+
+// GetRemoteCompactionEmulationSettings 获取网关实现的远程上下文压缩模拟配置。
+func (s *SettingService) GetRemoteCompactionEmulationSettings(ctx context.Context) (*RemoteCompactionEmulationSettings, error) {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyRemoteCompactionEmulationSettings)
+	if err != nil {
+		if errors.Is(err, ErrSettingNotFound) {
+			return DefaultRemoteCompactionEmulationSettings(), nil
+		}
+		return nil, fmt.Errorf("get remote compaction emulation settings: %w", err)
+	}
+	if strings.TrimSpace(value) == "" {
+		return DefaultRemoteCompactionEmulationSettings(), nil
+	}
+
+	var settings RemoteCompactionEmulationSettings
+	if err := json.Unmarshal([]byte(value), &settings); err != nil {
+		return DefaultRemoteCompactionEmulationSettings(), nil
+	}
+	settings.Mode = strings.TrimSpace(strings.ToLower(settings.Mode))
+	switch settings.Mode {
+	case RemoteCompactionEmulationModeOff, RemoteCompactionEmulationModeGeneric:
+		// valid
+	default:
+		settings.Mode = ""
+	}
+	settings.Models = strings.TrimSpace(settings.Models)
+	return &settings, nil
+}
+
+// SetRemoteCompactionEmulationSettings 设置网关实现的远程上下文压缩模拟配置。
+func (s *SettingService) SetRemoteCompactionEmulationSettings(ctx context.Context, settings *RemoteCompactionEmulationSettings) error {
+	if settings == nil {
+		return fmt.Errorf("settings cannot be nil")
+	}
+	settings.Mode = strings.TrimSpace(strings.ToLower(settings.Mode))
+	switch settings.Mode {
+	case RemoteCompactionEmulationModeOff, RemoteCompactionEmulationModeGeneric:
+		// valid
+	default:
+		return fmt.Errorf("mode must be one of: off, generic")
+	}
+	settings.Models = normalizeCommaSeparatedModels(settings.Models)
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return fmt.Errorf("marshal remote compaction emulation settings: %w", err)
+	}
+	return s.settingRepo.Set(ctx, SettingKeyRemoteCompactionEmulationSettings, string(data))
+}
+
+// GetRemoteCompactionEmulationEffectiveSettings 返回实际生效的远程压缩模拟配置：
+// 数据库配置优先；未配置（mode 为空）时回退到环境变量（gateway.remote_compaction_emulation*）配置。
+func (s *SettingService) GetRemoteCompactionEmulationEffectiveSettings(ctx context.Context) (*RemoteCompactionEmulationSettings, error) {
+	settings, err := s.GetRemoteCompactionEmulationSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(settings.Mode) != "" {
+		return settings, nil
+	}
+	fallback := DefaultRemoteCompactionEmulationSettings()
+	if s.cfg != nil {
+		mode := strings.ToLower(strings.TrimSpace(s.cfg.Gateway.RemoteCompactionEmulation))
+		if mode == RemoteCompactionEmulationModeGeneric {
+			fallback.Mode = RemoteCompactionEmulationModeGeneric
+		}
+		fallback.Models = strings.TrimSpace(s.cfg.Gateway.RemoteCompactionEmulationModels)
+	}
+	return fallback, nil
+}
+
+// normalizeCommaSeparatedModels trims spaces around each comma-separated model
+// entry and collapses the result, so "deepseek-*, qwen *" becomes "deepseek-*,qwen *".
+func normalizeCommaSeparatedModels(csv string) string {
+	parts := strings.Split(csv, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		entry := strings.TrimSpace(part)
+		if entry != "" {
+			out = append(out, entry)
+		}
+	}
+	return strings.Join(out, ",")
+}

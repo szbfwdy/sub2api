@@ -1254,6 +1254,19 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 			return nil, fmt.Errorf("convert Grok compact response: %w", err)
 		}
 	}
+	// Gateway-level compaction emulation (model-driven): for compact requests
+	// whose target model is in the emulation allow-list, an upstream without a
+	// native /responses/compact endpoint returns an ordinary message instead of
+	// a compaction item. Convert that reply into a Codex compaction item so the
+	// client loop closes. Left untouched when the upstream already produced a
+	// compaction item (native compact) or when the request was not a compact one.
+	if isOpenAIResponsesCompactPath(c) && s.IsRemoteCompactionEmulationForModel(ctx, originalModel) && !responsesOutputHasCompactionItem(body) {
+		converted, convErr := convertGenericResponseToOpenAICompact(body)
+		if convErr != nil {
+			return nil, fmt.Errorf("convert generic compact response: %w", convErr)
+		}
+		body = converted
+	}
 
 	usageValue, usageOK := extractOpenAIUsageFromJSONBytes(body)
 	if !usageOK {

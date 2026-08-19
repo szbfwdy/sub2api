@@ -576,6 +576,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// 图片输入降级配置（上游不支持 image_url 时自动处理）
 		adminSettings.GET("/image-input-fallback", h.Admin.Setting.GetImageInputFallbackSettings)
 		adminSettings.PUT("/image-input-fallback", h.Admin.Setting.UpdateImageInputFallbackSettings)
+		// 远程上下文压缩模拟配置（上游无原生 /responses/compact 时网关自实现）
+		adminSettings.GET("/remote-compaction-emulation", h.Admin.Setting.GetRemoteCompactionEmulationSettings)
+		adminSettings.PUT("/remote-compaction-emulation", h.Admin.Setting.UpdateRemoteCompactionEmulationSettings)
 		// 请求整流器配置
 		adminSettings.GET("/rectifier", h.Admin.Setting.GetRectifierSettings)
 		adminSettings.PUT("/rectifier", h.Admin.Setting.UpdateRectifierSettings)

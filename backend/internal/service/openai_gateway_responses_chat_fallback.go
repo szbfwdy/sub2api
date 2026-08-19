@@ -13,6 +13,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -25,6 +26,29 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	body []byte,
 ) (*OpenAIForwardResult, error) {
 	startTime := time.Now()
+
+	// Gateway-level, model-driven compaction emulation (mirrors image input
+	// fallback): for models in the configured allow-list, a /responses/compact
+	// request whose upstream has no native compact endpoint is rewritten into a
+	// normal summarization turn, and prior compaction items in this turn's input
+	// are decoded back to readable <conversation_summary> context before
+	// conversion. The chat-completions reply is mapped back to a compaction item
+	// on the response side.
+	emuModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	useEmu := s.IsRemoteCompactionEmulationForModel(ctx, emuModel)
+	if useEmu {
+		if expanded, err := convertOpenAICompactInputsForGeneric(body); err == nil {
+			body = expanded
+		}
+	}
+	if useEmu && isOpenAIResponsesCompactPath(c) {
+		rewritten, err := buildGenericCompactRequestBody(body)
+		if err != nil {
+			return nil, fmt.Errorf("build generic compact request: %w", err)
+		}
+		body = rewritten
+		c.Set(genericCompactResponseFlagKey, true)
+	}
 
 	var responsesReq apicompat.ResponsesRequest
 	if err := json.Unmarshal(body, &responsesReq); err != nil {
@@ -159,6 +183,43 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 		return nil, err
 	}
 	responsesResp := apicompat.ChatCompletionsResponseToResponses(ccResp, originalModel, customTools, toolSearch, namespaceTools)
+
+	if c.GetBool(genericCompactResponseFlagKey) {
+		raw, err := json.Marshal(responsesResp)
+		if err != nil {
+			return nil, fmt.Errorf("marshal generic compact response: %w", err)
+		}
+		converted, err := convertGenericResponseToOpenAICompact(raw)
+		if err != nil {
+			return nil, fmt.Errorf("convert generic compact response: %w", err)
+		}
+		result := &OpenAIForwardResult{
+			RequestID:       requestID,
+			Usage:           usage,
+			Model:           originalModel,
+			BillingModel:    billingModel,
+			UpstreamModel:   upstreamModel,
+			ReasoningEffort: reasoningEffort,
+			ServiceTier:     serviceTier,
+			Stream:          false,
+			Duration:        time.Since(startTime),
+		}
+		// A native /responses/compact call is unary JSON, but a remote-compaction v2
+		// client may have issued this on the streaming /responses wire with a
+		// compaction_trigger (now promoted to /compact). Reuse the shared compact SSE
+		// bridge so the streaming client receives the same wire shape as a native
+		// compact: it stops the keepalive, then emits response.output_item.done
+		// (compaction) and response.completed. Falls through to JSON for a
+		// non-streaming (V1) compact request.
+		if writeOpenAICompactSSEBridge(c, http.StatusOK, converted) {
+			return result, nil
+		}
+		if s.responseHeaderFilter != nil {
+			responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
+		}
+		c.Data(http.StatusOK, "application/json", converted)
+		return result, nil
+	}
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)

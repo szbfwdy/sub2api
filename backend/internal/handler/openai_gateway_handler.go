@@ -456,6 +456,13 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	requireCompact := legacyCompact
+	// Gateway-level compaction emulation is self-implemented and decoupled from a
+	// native upstream /responses/compact endpoint, so the scheduler must not
+	// exclude accounts for lacking native compact capability when the target
+	// model is in the emulation allow-list.
+	if requireCompact && h.gatewayService.IsRemoteCompactionEmulationForModel(c.Request.Context(), reqModel) {
+		requireCompact = false
+	}
 
 	maxAccountSwitches := h.maxAccountSwitches
 	switchCount := 0
@@ -473,6 +480,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	// 复用前置权限与并发阶段在未修改 body 上确认的显式生图意图，避免大 tools 请求重复扫描。
 	// 该判断已排除 Codex 被动 image_gen namespace，避免 CC-only 账号被误过滤（#4476）。
 	needsResponses := nativeV2 || legacyCompact
+	// Gateway-level compaction emulation runs on an ordinary chat-completions upstream
+	// (the gateway rewrites the compact turn itself), so a compact/emulated request must
+	// not be filtered for a responses-API-capable account the way native compact/v2 are.
+	if h.gatewayService.IsRemoteCompactionEmulationForModel(c.Request.Context(), reqModel) {
+		needsResponses = false
+	}
 	requiredCapability := openAIResponsesRequiredCapabilityForRequest(imageIntent, needsResponses, requestPlatform)
 
 	// 分组利润控制：请求级装配定价上下文——pricingAt 固定本请求的
@@ -809,16 +822,23 @@ func isOpenAIRemoteCompactionV2Request(body []byte) bool {
 func (h *OpenAIGatewayHandler) normalizeOpenAIResponsesCompactRequest(c *gin.Context, reqLog *zap.Logger, body []byte) ([]byte, bool) {
 	isCompactRequest := isOpenAILegacyCompactPath(c)
 	if !isCompactRequest && isBareOpenAIResponsesPath(c) && service.HasCompactionTriggerInInput(body) {
-		if isOpenAIRemoteCompactionV2Request(body) {
+		isV2Header := isOpenAIRemoteCompactionV2Request(body)
+		// Native remote-compaction-v2 stays on its streaming /responses wire so a real
+		// upstream handles it end-to-end. A gateway-level emulation model has no native
+		// compact upstream, so promote it to /responses/compact (same as the
+		// non-streaming body-signal path below): emulation rewrites the turn into a
+		// summarization request and bridges the unary compact response back as SSE for
+		// the v2 collector.
+		if isV2Header && !h.gatewayService.IsRemoteCompactionEmulationForModel(c.Request.Context(), strings.TrimSpace(gjson.GetBytes(body, "model").String())) {
 			return body, true
 		}
-		c.Request.URL.Path = strings.TrimRight(c.Request.URL.Path, "/") + "/compact"
-		isCompactRequest = true
 		clientStream := gjson.GetBytes(body, "stream").Bool()
 		if clientStream {
 			service.MarkOpenAICompactClientStream(c)
 		}
-		reqLog.Info("codex.remote_compact.detected_body_signal", zap.Bool("client_stream", clientStream))
+		reqLog.Info("codex.remote_compact.detected_body_signal", zap.Bool("client_stream", clientStream), zap.Bool("v2_header", isV2Header))
+		c.Request.URL.Path = strings.TrimRight(c.Request.URL.Path, "/") + "/compact"
+		isCompactRequest = true
 	}
 	if !isCompactRequest {
 		return body, true

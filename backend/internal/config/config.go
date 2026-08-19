@@ -1001,6 +1001,17 @@ type GatewayConfig struct {
 	// ImageInputVision: describe 模式使用的 OpenAI 兼容视觉描述模型配置。
 	ImageInputVision GatewayImageInputVisionConfig `mapstructure:"image_input_vision"`
 
+	// RemoteCompactionEmulation: 当上游模型不支持原生 /responses/compact 时，
+	// 由网关自行实现 Codex 远程上下文压缩（把 compact 请求改写为普通摘要轮次、
+	// 上游返回摘要后再封装成 Codex compaction 项返回）。off=关闭（默认，
+	// 仍按账号原生 compact 能力路由）；generic=对命中 Models 名单的模型启用
+	// 自实现闭环。判定以模型为粒度，不绑定账号。
+	RemoteCompactionEmulation string `mapstructure:"remote_compaction_emulation"`
+	// RemoteCompactionEmulationModels: 命中名单，逗号分隔，不区分大小写。含 *
+	// 的条目按通配符匹配，其余按子串匹配（与 image_input_fallback 同语义）。
+	// 例如 "deepseek-*,qwen-*,-gpt-*"。为空时若开启 generic 则对所有 model 生效。
+	RemoteCompactionEmulationModels string `mapstructure:"remote_compaction_emulation_models"`
+
 	// API-key 账号在客户端未提供 anthropic-beta 时，是否按需自动补齐（默认关闭以保持兼容）
 	InjectBetaForAPIKey bool `mapstructure:"inject_beta_for_apikey"`
 
@@ -2534,6 +2545,8 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("gateway.image_input_vision.api_key", "")
 	viper.SetDefault("gateway.image_input_vision.model", "")
 	viper.SetDefault("gateway.image_input_vision.timeout_seconds", 0)
+	viper.SetDefault("gateway.remote_compaction_emulation", "")
+	viper.SetDefault("gateway.remote_compaction_emulation_models", "")
 
 	// sticky_escape_enabled is the one exception to the zero-value rule: its
 	// effective default is true, applied post-unmarshal via a viper.IsSet guard.
