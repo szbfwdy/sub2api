@@ -1135,6 +1135,19 @@ export default {
         saved: '图片输入降级设置保存成功',
         saveFailed: '保存图片输入降级设置失败'
       },
+      remoteCompactionEmulation: {
+        title: '远程上下文压缩模拟',
+        description: '对按模型区分的非 OpenAI 上游（无原生 /responses/compact）在网关内自实现远程上下文压缩（compaction），与图片输入降级同机制',
+        mode: '模拟模式',
+        modeOff: '关闭（按账号原生压缩能力路由）',
+        modeGeneric: '网关模拟开启',
+        modeHint: 'generic：命中名单的模型由网关改写为摘要 turn 并封装为 compaction 项；off：不模拟，按账号原生压缩能力路由',
+        models: '生效目标模型',
+        modelsHint: '逗号分隔；支持 * 通配符（如 deepseek-*、glm*）与子串匹配。命中这些模型的压缩请求走网关模拟；名单为空且开启 generic 表示对所有模型生效',
+        modelsPlaceholder: '例如 deepseek-*，glm*（留空=所有模型）',
+        saved: '远程压缩模拟设置保存成功',
+        saveFailed: '保存远程压缩模拟设置失败'
+      },
       rectifier: {
         title: '请求整流器',
         description: '当上游返回特定错误时，自动修正请求参数并重试，提高请求成功率',

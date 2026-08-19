@@ -1417,6 +1417,26 @@ export async function updateImageInputFallbackSettings(
   );
   return data;
 }
+// ==================== Remote Compaction Emulation Settings ====================
+export interface RemoteCompactionEmulationSettings {
+  mode: "off" | "generic";
+  models: string;
+}
+export async function getRemoteCompactionEmulationSettings(): Promise<RemoteCompactionEmulationSettings> {
+  const { data } = await apiClient.get<RemoteCompactionEmulationSettings>(
+    "/admin/settings/remote-compaction-emulation",
+  );
+  return data;
+}
+export async function updateRemoteCompactionEmulationSettings(
+  settings: RemoteCompactionEmulationSettings,
+): Promise<RemoteCompactionEmulationSettings> {
+  const { data } = await apiClient.put<RemoteCompactionEmulationSettings>(
+    "/admin/settings/remote-compaction-emulation",
+    settings,
+  );
+  return data;
+}
 
 // ==================== Rectifier Settings ====================
 
@@ -1612,6 +1632,8 @@ export const settingsAPI = {
   updateStreamTimeoutSettings,
   getImageInputFallbackSettings,
   updateImageInputFallbackSettings,
+  getRemoteCompactionEmulationSettings,
+  updateRemoteCompactionEmulationSettings,
   getRectifierSettings,
   updateRectifierSettings,
   getBetaPolicySettings,

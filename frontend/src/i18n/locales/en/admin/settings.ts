@@ -1141,6 +1141,19 @@ export default {
         saved: 'Image input fallback settings saved',
         saveFailed: 'Failed to save image input fallback settings'
       },
+      remoteCompactionEmulation: {
+        title: 'Remote Compaction Emulation',
+        description: 'Gateway-side remote context compaction for non-OpenAI upstreams (no native /responses/compact), model-scoped like image input fallback',
+        mode: 'Emulation Mode',
+        modeOff: 'Off (route by account native compact capability)',
+        modeGeneric: 'Gateway emulation enabled',
+        modeHint: 'generic: models in the allow-list are rewritten by the gateway into a summary turn and wrapped as a compaction item; off: no emulation, route by account native compact capability',
+        models: 'Target Models',
+        modelsHint: 'Comma-separated; supports * wildcards (e.g. deepseek-*, glm*) and substring matching. Compact requests hitting these models go through gateway emulation; empty list with generic means all models',
+        modelsPlaceholder: 'e.g. deepseek-*, glm* (empty = all models)',
+        saved: 'Remote compaction emulation settings saved',
+        saveFailed: 'Failed to save remote compaction emulation settings'
+      },
       rectifier: {
         title: 'Request Rectifier',
         description: 'Automatically fix request parameters and retry when upstream returns specific errors',
